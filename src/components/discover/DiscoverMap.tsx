@@ -256,8 +256,8 @@ export default function DiscoverMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hoveredId, selectedId]);
 
-  // Standalone event markers (day-selector view). Rebuilt / pruned like the
-  // truck markers; empty `eventPins` (the Today view) leaves the map untouched.
+  // Standalone event markers -- sourced directly from the events table,
+  // independent of any truck link. Rebuilt / pruned like the truck markers.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;

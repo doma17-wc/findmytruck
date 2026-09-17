@@ -18,7 +18,7 @@ import type { TruckWithSchedules } from "@/lib/data";
 import type { EventWithTrucks } from "@/lib/types";
 import { EVENT_TYPE_META, normalizeEventType } from "@/lib/types";
 import { distanceKm } from "@/lib/geo";
-import { dateStr } from "@/lib/events";
+import { dateStr, isEventOngoing } from "@/lib/events";
 import { formatEventDateRange, formatEventTime } from "@/lib/eventFormat";
 import { LangProvider, useLang, weekdayName, type Lang } from "@/lib/i18n";
 import { CITY_LIST, DEFAULT_MAP_CENTER, CITIES } from "@/lib/cities";
@@ -157,17 +157,18 @@ function DiscoverClientInner({
     return allEvents.filter((e) => e.start_date <= iso && iso <= e.end_date);
   }, [isToday, allEvents, selectedDate]);
 
-  const eventPins = useMemo(
-    () =>
-      isToday
-        ? []
-        : viewEvents.map((e) => ({
-            id: e.id,
-            name: e.name,
-            coord: [e.location_lng, e.location_lat] as [number, number],
-          })),
-    [isToday, viewEvents]
-  );
+  // Standalone map pins, sourced straight from the events table and shown
+  // regardless of any truck link -- an admin-only event (no confirmed truck)
+  // would otherwise never get a pin. Today uses every event whose season is
+  // active right now; a planned day uses that day's events (unchanged).
+  const eventPins = useMemo(() => {
+    const source = isToday ? allEvents.filter((e) => isEventOngoing(e, now)) : viewEvents;
+    return source.map((e) => ({
+      id: e.id,
+      name: e.name,
+      coord: [e.location_lng, e.location_lat] as [number, number],
+    }));
+  }, [isToday, allEvents, now, viewEvents]);
 
   const cityCenter: [number, number] | null = citySlug
     ? CITIES[citySlug]?.center ?? null
