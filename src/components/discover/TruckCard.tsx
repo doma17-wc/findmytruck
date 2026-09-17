@@ -28,6 +28,7 @@ const TruckCard = forwardRef<HTMLDivElement, TruckCardProps>(function TruckCard(
 ) {
   const { truck, status, rating, dayPlan } = entry;
   const image = truck.cover_photo_url ?? truck.logo_url;
+  const isLogoImage = !truck.cover_photo_url && !!truck.logo_url;
   const unclaimed = isUnclaimed(truck);
   const boosted = status.tier === "boosted";
   const cityLine =
@@ -59,13 +60,21 @@ const TruckCard = forwardRef<HTMLDivElement, TruckCardProps>(function TruckCard(
         onClick={onSelect}
         className="flex w-full items-stretch gap-0 text-left"
       >
-        <div className="relative h-[124px] w-[112px] flex-shrink-0 bg-paper-deep sm:w-[124px]">
+        <div
+          className={`relative h-[124px] w-[112px] flex-shrink-0 sm:w-[124px] ${
+            isLogoImage ? "bg-white" : "bg-paper-deep"
+          }`}
+        >
           {image ? (
             <Image
               src={image}
               alt={truck.name}
               fill
-              className="object-cover transition duration-300 group-hover:scale-105"
+              className={
+                isLogoImage
+                  ? "object-contain p-3"
+                  : "object-cover transition duration-300 group-hover:scale-105"
+              }
               sizes="124px"
             />
           ) : (
@@ -101,7 +110,7 @@ const TruckCard = forwardRef<HTMLDivElement, TruckCardProps>(function TruckCard(
             <NextUpLine next={status.next} className="mt-1.5" />
           )}
 
-          {!unclaimed && !dayPlan && status.tier !== "closed" && status.detail && (
+          {!unclaimed && !dayPlan && status.tier === "boosted" && status.detail && (
             <p
               className={`mt-1.5 inline-flex items-center gap-1 text-[12px] font-semibold ${
                 boosted ? "text-live" : "text-green-600"

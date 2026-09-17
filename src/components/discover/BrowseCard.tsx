@@ -30,6 +30,7 @@ export default function BrowseCard({
 }: BrowseCardProps) {
   const { truck, status, rating } = entry;
   const image = truck.cover_photo_url ?? truck.logo_url;
+  const isLogoImage = !truck.cover_photo_url && !!truck.logo_url;
   const unclaimed = isUnclaimed(truck);
   const boosted = status.tier === "boosted";
   const cityLine =
@@ -47,13 +48,21 @@ export default function BrowseCard({
         onClick={onSelect}
         className="flex flex-1 flex-col text-left"
       >
-        <div className="relative aspect-[16/10] w-full flex-shrink-0 bg-paper-deep">
+        <div
+          className={`relative aspect-[16/10] w-full flex-shrink-0 ${
+            isLogoImage ? "bg-white" : "bg-paper-deep"
+          }`}
+        >
           {image ? (
             <Image
               src={image}
               alt={truck.name}
               fill
-              className="object-cover transition duration-300 group-hover:scale-105"
+              className={
+                isLogoImage
+                  ? "object-contain p-6"
+                  : "object-cover transition duration-300 group-hover:scale-105"
+              }
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
               quality={85}
             />

@@ -128,6 +128,7 @@ export default function DetailSheet({
   const fallbackImage = truck.cover_photo_url ?? truck.logo_url;
   const galleryImages =
     photos.length > 0 ? photos.map((p) => p.url) : fallbackImage ? [fallbackImage] : [];
+  const isLogoFallback = photos.length === 0 && !truck.cover_photo_url && !!truck.logo_url;
 
   const plate = truck.short_code ?? `FMT-${truck.slug.slice(0, 6).toUpperCase()}`;
 
@@ -145,6 +146,7 @@ export default function DetailSheet({
           truckId={truck.id}
           isOwnerView={isOwnerView}
           images={galleryImages}
+          logoFallback={isLogoFallback}
           name={truck.name}
           variant="sheet"
           overlayTopLeft={

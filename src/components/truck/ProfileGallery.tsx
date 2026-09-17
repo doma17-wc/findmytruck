@@ -10,6 +10,8 @@ interface ProfileGalleryProps {
   name: string;
   /** "sheet" = slide-over height, "page" = cinematic full-bleed. */
   variant?: "sheet" | "page";
+  /** True when `images` is just the logo standing in for a missing cover/gallery — render contain, not cover. */
+  logoFallback?: boolean;
   overlayTopLeft?: ReactNode;
   overlayTopRight?: ReactNode;
   /** Fired when a photo is opened full-size (lightbox), 0-indexed. */
@@ -25,6 +27,7 @@ export default function ProfileGallery({
   images,
   name,
   variant = "sheet",
+  logoFallback = false,
   overlayTopLeft,
   overlayTopRight,
   onPhotoOpen,
@@ -118,7 +121,11 @@ export default function ProfileGallery({
   }, [lightbox, images.length]);
 
   return (
-    <div className={`group relative flex-shrink-0 overflow-hidden bg-paper-deep ${heightClass} ${roundedClass}`}>
+    <div
+      className={`group relative flex-shrink-0 overflow-hidden ${
+        logoFallback ? "bg-white" : "bg-paper-deep"
+      } ${heightClass} ${roundedClass}`}
+    >
       {images.length > 0 ? (
         <div
           ref={scrollRef}
@@ -151,7 +158,11 @@ export default function ProfileGallery({
                 fill
                 priority={i === 0}
                 draggable={false}
-                className="pointer-events-none object-cover"
+                className={
+                  logoFallback
+                    ? "pointer-events-none object-contain p-10 sm:p-16"
+                    : "pointer-events-none object-cover"
+                }
                 sizes={sizes}
                 quality={90}
               />

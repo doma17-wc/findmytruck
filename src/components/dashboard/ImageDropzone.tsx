@@ -99,9 +99,19 @@ export default function ImageDropzone({
       />
 
       {url ? (
-        <div className={`group relative w-full overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100 ${aspectClass}`}>
+        <div
+          className={`group relative w-full overflow-hidden rounded-xl border border-neutral-200 ${
+            aspect === "square" ? "bg-white" : "bg-neutral-100"
+          } ${aspectClass}`}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt={label} className="h-full w-full object-cover" />
+          <img
+            src={url}
+            alt={label}
+            className={
+              aspect === "square" ? "h-full w-full object-contain p-3" : "h-full w-full object-cover"
+            }
+          />
           {uploading && (
             <div className="absolute inset-0 flex items-center justify-center bg-white/60">
               <Loader2 className="h-5 w-5 animate-spin text-neutral-600" />

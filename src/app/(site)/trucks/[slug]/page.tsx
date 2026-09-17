@@ -138,6 +138,7 @@ export default async function TruckProfilePage({ params }: PageProps) {
       : truck.logo_url
       ? [truck.logo_url]
       : [];
+  const isLogoFallback = photos.length === 0 && !truck.cover_photo_url && !!truck.logo_url;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -191,6 +192,7 @@ export default async function TruckProfilePage({ params }: PageProps) {
           truckId={truck.id}
           isOwnerView={isOwnerView}
           images={galleryImages}
+          logoFallback={isLogoFallback}
           name={truck.name}
           variant="page"
           overlayTopLeft={
