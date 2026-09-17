@@ -27,7 +27,11 @@ export function formatDistance(km: number): string {
   return `${km.toFixed(1)} km`;
 }
 
-/** Returns 0 = Monday .. 6 = Sunday, matching the truck_schedules convention. */
+/** Returns 0 = Monday .. 6 = Sunday, matching the truck_schedules convention.
+ *  Operates on plain calendar dates (e.g. one built via `new Date(y, m, d)`) —
+ *  for a real-time instant, resolve it to Europe/Zurich first via
+ *  {@link zurichCalendarDate}, since the runtime's own local timezone (UTC on
+ *  Vercel) is not necessarily Zurich. */
 export function getMondayFirstDay(date: Date = new Date()): number {
   const jsDay = date.getDay(); // 0 = Sun .. 6 = Sat
   return jsDay === 0 ? 6 : jsDay - 1;
@@ -39,8 +43,78 @@ export function timeToMinutes(time: string): number {
   return h * 60 + m;
 }
 
+/**
+ * Truck schedules are entered and read in Europe/Zurich — never derive "now"
+ * from the runtime's own local time, since Vercel functions run in UTC and a
+ * visitor's browser may be in any timezone. This is the one place real-time
+ * instants get resolved to Zurich wall-clock values; everything else in this
+ * file that needs "today"/"now" for open/closed math goes through it.
+ */
+const ZURICH_TZ = "Europe/Zurich";
+
+const zurichPartsFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: ZURICH_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  weekday: "short",
+});
+
+const ZURICH_WEEKDAY_TO_MONDAY_FIRST: Record<string, number> = {
+  Mon: 0,
+  Tue: 1,
+  Wed: 2,
+  Thu: 3,
+  Fri: 4,
+  Sat: 5,
+  Sun: 6,
+};
+
+interface ZurichNow {
+  year: number;
+  month: number; // 1-12
+  day: number;
+  hour: number; // 0-23
+  minute: number;
+  dayOfWeek: number; // 0 = Monday .. 6 = Sunday
+}
+
+/** `now` resolved to wall-clock Y/M/D/H/M in Europe/Zurich. */
+function zurichNow(now: Date): ZurichNow {
+  const parts = zurichPartsFormatter.formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return {
+    year: Number(get("year")),
+    month: Number(get("month")),
+    day: Number(get("day")),
+    hour: Number(get("hour")) % 24, // some engines report midnight as "24"
+    minute: Number(get("minute")),
+    dayOfWeek: ZURICH_WEEKDAY_TO_MONDAY_FIRST[get("weekday")] ?? 0,
+  };
+}
+
+/** A plain calendar-date `Date` (local midnight) carrying Europe/Zurich's Y/M/D
+ *  for `now`, so downstream day-math (`getFullYear`/`getMonth`/`getDate`,
+ *  {@link getMondayFirstDay}, {@link occursOn}) keeps working unchanged
+ *  regardless of the runtime's own timezone. */
+export function zurichCalendarDate(now: Date): Date {
+  const { year, month, day } = zurichNow(now);
+  return new Date(year, month - 1, day);
+}
+
+/** Current minutes-since-midnight in Europe/Zurich — for "opens in X min" /
+ *  countdown math in the UI layer. */
+export function zurichMinutesNow(now: Date = new Date()): number {
+  const { hour, minute } = zurichNow(now);
+  return hour * 60 + minute;
+}
+
 export function isNowWithin(startTime: string, endTime: string, now: Date = new Date()): boolean {
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const { hour, minute } = zurichNow(now);
+  const nowMinutes = hour * 60 + minute;
   return nowMinutes >= timeToMinutes(startTime) && nowMinutes <= timeToMinutes(endTime);
 }
 
@@ -183,16 +257,15 @@ function occursOn(schedule: TruckSchedule, date: Date): boolean {
 
 /** A truck's schedule slot that is active at `now` (recurring or dated). */
 function activeSlot(schedules: TruckSchedule[], now: Date): TruckSchedule | null {
-  const todayIdx = getMondayFirstDay(now);
-  const todayISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
-    now.getDate()
-  ).padStart(2, "0")}`;
+  const { year, month, day, dayOfWeek: todayIdx } = zurichNow(now);
+  const todayISO = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const today = zurichCalendarDate(now);
   return (
     schedules.find((s) => {
       if (s.start_time === s.end_time) return false; // region-marker placeholder
       const onToday = s.specific_date
         ? s.specific_date === todayISO
-        : s.day_of_week === todayIdx && occursOn(s, now);
+        : s.day_of_week === todayIdx && occursOn(s, today);
       return onToday && isNowWithin(s.start_time, s.end_time, now);
     }) ?? null
   );
@@ -206,12 +279,13 @@ function nextSlot(
   schedules: TruckSchedule[],
   now: Date
 ): { schedule: TruckSchedule; daysAhead: number } | null {
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const nowMinutes = zurichMinutesNow(now);
   const weekly = schedules.filter((s) => s.start_time !== s.end_time && s.specific_date == null);
   if (weekly.length === 0) return null;
 
+  const today = zurichCalendarDate(now);
   for (let daysAhead = 0; daysAhead <= 35; daysAhead++) {
-    const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead);
+    const candidate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + daysAhead);
     const candidateDow = getMondayFirstDay(candidate);
     const matches = weekly
       .filter((s) => s.day_of_week === candidateDow && occursOn(s, candidate))
@@ -223,7 +297,8 @@ function nextSlot(
 }
 
 function hhmm(d: Date): string {
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const { hour, minute } = zurichNow(d);
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
 /**
@@ -246,7 +321,7 @@ export function computeTruckStatus(
       ? {
           id: `boost-${base?.truck_id ?? "x"}`,
           truck_id: base?.truck_id ?? "",
-          day_of_week: getMondayFirstDay(now),
+          day_of_week: getMondayFirstDay(zurichCalendarDate(now)),
           location_name: base?.location_name ?? "Confirmed location",
           location_lat: boost!.lat as number,
           location_lng: boost!.lng as number,

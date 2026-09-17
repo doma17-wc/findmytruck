@@ -38,14 +38,11 @@ const DICT: Record<Lang, Record<string, string>> = {
     noMatch: "No trucks match your filters.",
     eventsUpcoming: "Events coming up",
     eventsOnDay: "Events · {day}",
-    laterToday: "Later today",
-    // meal-time hints
-    mealBreakfast: "breakfast",
-    mealLunch: "lunch",
-    mealDinner: "dinner",
-    mealEvening: "evening",
-    // "{day}, {meal} · {location} {range}"  → forward-looking invitation
-    nextAtMeal: "{day}, {meal} · {location} {range}",
+    // time-aware status badge (home list)
+    openUntil: "Open until {time}",
+    opensInMin: "Opens in {min} min",
+    opensAt: "Opens at {time}",
+    opensOnDay: "{day} {time}",
   },
   de: {
     headline: "Entdecke Food Trucks in deiner Nähe — sieh, wo sie wann stehen",
@@ -59,12 +56,11 @@ const DICT: Record<Lang, Record<string, string>> = {
     noMatch: "Keine Trucks passen zu deinen Filtern.",
     eventsUpcoming: "Demnächst",
     eventsOnDay: "Events · {day}",
-    laterToday: "Später heute",
-    mealBreakfast: "zum Frühstück",
-    mealLunch: "mittags",
-    mealDinner: "abends",
-    mealEvening: "am Abend",
-    nextAtMeal: "{day} {meal} · {location} {range}",
+    // time-aware status badge (home list)
+    openUntil: "Geöffnet bis {time}",
+    opensInMin: "Öffnet in {min} Min",
+    opensAt: "Öffnet um {time}",
+    opensOnDay: "{day} {time}",
   },
 };
 

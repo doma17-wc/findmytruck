@@ -1,14 +1,21 @@
 import { Star } from "lucide-react";
 import type { NextAppearance as NextUp, TruckStatus } from "@/lib/geo";
-import { useLang, weekdayName } from "@/lib/i18n";
+import { timeToMinutes, zurichMinutesNow } from "@/lib/geo";
+import { useLang, weekdayName, type Lang } from "@/lib/i18n";
 import type { DayPlan, TruckRating } from "./types";
 
-const MEAL_KEY: Record<NextUp["mealKey"], string> = {
-  breakfast: "mealBreakfast",
-  lunch: "mealLunch",
-  dinner: "mealDinner",
-  evening: "mealEvening",
-};
+/** How soon "opens in X min" gives way to "opens at HH:MM". */
+const SOON_THRESHOLD_MIN = 90;
+
+/** Monday, noon UTC — a fixed weekday-0 anchor. Picking a weekday NAME only
+ *  needs a calendar day-of-week, not a real instant, so anchoring at noon UTC
+ *  (never within a few hours of a date rollover in any real timezone) keeps
+ *  the lookup correct regardless of the runtime's or visitor's own timezone. */
+const WEEKDAY_ANCHOR_UTC_MS = Date.UTC(2024, 0, 1, 12);
+
+function weekdayRefDate(mondayFirstDayOfWeek: number): Date {
+  return new Date(WEEKDAY_ANCHOR_UTC_MS + mondayFirstDayOfWeek * 86_400_000);
+}
 
 function rangeLabel(start: string, end: string): string {
   if (start && end) return `${start}–${end}`;
@@ -43,9 +50,9 @@ export function RatingBadge({
 }
 
 /**
- * Forward-looking "where they'll be next" line for a closed truck — phrased as
- * an invitation ("Tomorrow, lunch · Hardbrücke 11:30–13:30") rather than a bare
- * "Closed". Renders nothing when there's no known next appearance.
+ * Forward-looking "when they're next out" line for a closed truck — just the
+ * day and time range ("Heute 11:30–13:30", "Morgen 11:30–13:30", "Fr
+ * 11:30–13:30"). Renders nothing when there's no known next appearance.
  */
 export function NextUpLine({
   next,
@@ -57,26 +64,16 @@ export function NextUpLine({
   const { lang, t } = useLang();
   if (!next) return null;
 
-  const ref = new Date();
-  ref.setDate(ref.getDate() + next.daysAhead);
   const dayLabel =
     next.daysAhead === 0
-      ? t("laterToday")
+      ? t("today")
       : next.daysAhead === 1
       ? t("tomorrow")
-      : weekdayName(ref, lang, next.daysAhead < 7 ? "short" : "long");
-
-  const meal = t(MEAL_KEY[next.mealKey]);
-  const range = rangeLabel(next.start, next.end);
+      : weekdayName(weekdayRefDate(next.dayOfWeek), lang, "short");
 
   return (
     <p className={`text-[12px] font-medium text-ink-soft ${className}`}>
-      {t("nextAtMeal", {
-        day: dayLabel,
-        meal,
-        location: next.locationName,
-        range,
-      })}
+      {dayLabel} {rangeLabel(next.start, next.end)}
     </p>
   );
 }
@@ -113,14 +110,32 @@ interface StatusPillProps {
   className?: string;
 }
 
+/** Closed-tier badge text: how far off (and how soon) the next slot is. */
+function closedBadgeLabel(
+  next: NextUp | null | undefined,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+  lang: Lang
+): string {
+  if (!next) return t("planned"); // no schedule at all yet
+  if (next.daysAhead === 0) {
+    const minutesUntil = timeToMinutes(next.start) - zurichMinutesNow();
+    return minutesUntil <= SOON_THRESHOLD_MIN
+      ? t("opensInMin", { min: Math.max(0, minutesUntil) })
+      : t("opensAt", { time: next.start });
+  }
+  const day =
+    next.daysAhead === 1 ? t("tomorrow") : weekdayName(weekdayRefDate(next.dayOfWeek), lang, "short");
+  return t("opensOnDay", { day, time: next.start });
+}
+
 /**
  * The three-tier status badge:
  *   Boosted — bright green, pulsing beacon
- *   Open    — soft green, no animation
- *   Closed  — grey
+ *   Open    — soft green, "Geöffnet bis HH:MM"
+ *   Closed  — grey, time-aware ("Öffnet in X Min" / "Öffnet um HH:MM" / "Fr 11:30")
  */
 export function StatusPill({ status, unclaimed, className = "" }: StatusPillProps) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   if (unclaimed) {
     return (
       <span
@@ -132,9 +147,12 @@ export function StatusPill({ status, unclaimed, className = "" }: StatusPillProp
   }
 
   const { tier } = status;
-  // Minimise the negative "Closed" wording — a closed truck reads as "Planned"
-  // (grey) and the forward-looking NextUpLine carries when/where they'll be.
-  const label = tier === "closed" ? t("planned") : status.label;
+  const label =
+    tier === "closed"
+      ? closedBadgeLabel(status.next, t, lang)
+      : tier === "open"
+      ? t("openUntil", { time: status.openUntil ?? "" })
+      : status.label;
   const tone =
     tier === "boosted"
       ? "bg-[#16a34a] text-white"

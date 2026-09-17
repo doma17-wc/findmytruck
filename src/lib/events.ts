@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { zurichCalendarDate } from "./geo";
 import type {
   AdminEvent,
   AdminEventLink,
@@ -19,8 +20,12 @@ export function dateStr(d: Date = new Date()): string {
   ).padStart(2, "0")}`;
 }
 
+/** Season-active as of "today" in Europe/Zurich (never the runtime's own
+ *  local date — see {@link zurichCalendarDate}), regardless of any truck
+ *  link. Drives both the truck-pin event badge and the map's standalone
+ *  event pins. */
 export function isEventOngoing(e: FmtEvent, now: Date = new Date()): boolean {
-  const today = dateStr(now);
+  const today = dateStr(zurichCalendarDate(now));
   return e.start_date <= today && today <= e.end_date;
 }
 
