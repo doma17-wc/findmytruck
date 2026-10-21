@@ -312,3 +312,37 @@ as $$
 $$;
 revoke execute on function social_confirmed_truck_ids() from public;
 grant execute on function social_confirmed_truck_ids() to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Claim invites: one personal e-mail per unclaimed truck, ever. Sent only after
+-- Stefano approved the address. Called from SQL by the weekly Claude task:
+--   select fmt_send_claim_invite('<slug>', '<business email>');
+-- The route re-checks the secret and sends a fixed bilingual template.
+create table if not exists claim_invites (
+  id uuid primary key default gen_random_uuid(),
+  truck_id uuid not null unique references trucks(id) on delete cascade,
+  email text not null,
+  source_url text,
+  created_at timestamptz not null default now(),
+  sent_at timestamptz
+);
+alter table claim_invites enable row level security;
+revoke all on claim_invites from anon, authenticated;
+
+create or replace function claim_invite_take(p_secret text, p_invite_id uuid)
+returns table (email text, truck_name text, truck_slug text)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not checkin_secret_ok(p_secret) then raise exception 'forbidden'; end if;
+  return query
+  with u as (
+    update claim_invites ci set sent_at = now()
+      from trucks t
+     where ci.id = p_invite_id and ci.sent_at is null and t.id = ci.truck_id and not t.is_claimed
+    returning ci.email, t.name, t.slug
+  )
+  select u.email, u.name, u.slug from u;
+end;
+$$;
+revoke execute on function claim_invite_take(text, uuid) from public;
+grant execute on function claim_invite_take(text, uuid) to anon, authenticated;

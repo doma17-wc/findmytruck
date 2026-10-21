@@ -405,3 +405,39 @@ export async function notifyOwnerCheckin(input: OwnerCheckinInput): Promise<{ ok
     replyTo: NOTIFY_TO,
   });
 }
+
+/** ---------- Feature 6: one personal invite to an unclaimed truck ---------- */
+
+export async function sendClaimInvite(input: {
+  to: string;
+  truckName: string;
+  profileUrl: string;
+  claimUrl: string;
+}): Promise<{ ok: boolean }> {
+  const n = esc(input.truckName);
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:540px;color:#191817;font-size:14px;line-height:1.55;">
+    <p>Grüezi ${n}-Team</p>
+    <p>Wir sind FindMyTruck, eine kostenlose Plattform, auf der Gäste in Zürich und Umgebung sehen, welcher Food Truck wann wo steht.</p>
+    <p>Euer Truck ist bereits mit einem einfachen Profil auf der Karte: <a href="${esc(input.profileUrl)}" style="color:#FF6A00;">${esc(
+      input.profileUrl.replace(/^https?:\/\//, "")
+    )}</a></p>
+    <p>Wenn ihr das Profil übernehmt, könnt ihr selbst Tourplan, Menü, Preise und Fotos pflegen, ihr bekommt einen gratis QR-Code für den Truck und erscheint in unseren Instagram-Posts. Keine Kosten, keine Kommission.</p>
+    <p style="margin:20px 0;">
+      <a href="${esc(input.claimUrl)}" style="display:inline-block;background:#FF6A00;color:#fff;font-weight:700;text-decoration:none;padding:11px 18px;border-radius:10px;">Profil übernehmen</a>
+    </p>
+    <p style="color:#4A4642;font-size:13px;">English: your truck already has a basic profile on FindMyTruck, a free map of food trucks in Switzerland. Claim it to manage your tour, menu and photos yourself, get a free QR code and be featured on our Instagram. No fees, no commission.</p>
+    <p>Liebe Grüsse<br>FindMyTruck</p>
+    <p style="font-size:12px;color:#8C867E;margin-top:22px;">Das ist eine einmalige Nachricht. Wenn ihr nicht auf FindMyTruck sein wollt, antwortet einfach mit "entfernen" und wir löschen das Profil.</p>
+  </div>`;
+  const text = [
+    `Grüezi ${input.truckName}-Team`,
+    "",
+    "Wir sind FindMyTruck, eine kostenlose Plattform, auf der Gäste sehen, welcher Food Truck wann wo steht.",
+    `Euer Truck hat bereits ein Profil: ${input.profileUrl}`,
+    "Übernehmt es, um Tourplan, Menü und Fotos selbst zu pflegen. Gratis QR-Code, Instagram-Posts, keine Kosten, keine Kommission.",
+    `Profil übernehmen: ${input.claimUrl}`,
+    "",
+    "Einmalige Nachricht. Antwortet mit \"entfernen\" und wir löschen das Profil.",
+  ].join("\n");
+  return sendEmail({ to: input.to, subject: `${input.truckName} auf FindMyTruck`, html, text, replyTo: NOTIFY_TO });
+}
