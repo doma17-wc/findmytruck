@@ -297,3 +297,111 @@ export async function notifyFollowerTruckLive(input: FollowerTruckLiveInput): Pr
 
   await sendEmail({ to: input.to, subject, html, text });
 }
+
+/** ---------- Feature 5: weekly owner check-in ("is your tour right?") ---------- */
+
+interface OwnerCheckinInput {
+  to: string;
+  kind: "weekly" | "nudge";
+  truckName: string;
+  confirmUrl: string;
+  dashboardUrl: string;
+  profileUrl: string;
+  unsubscribeUrl: string;
+  /** Rows of this week: "Montag 21.10." → "Helvetiaplatz · 11:30–14:00" */
+  week: { dayDe: string; dayEn: string; date: string; stops: string[] }[];
+}
+
+export async function notifyOwnerCheckin(input: OwnerCheckinInput): Promise<{ ok: boolean }> {
+  const nudge = input.kind === "nudge";
+  const anyStop = input.week.some((d) => d.stops.length > 0);
+
+  const subject = nudge
+    ? `${input.truckName}: kurz bestätigen? / quick confirm?`
+    : `${input.truckName}: deine Tour diese Woche / your tour this week`;
+
+  const dayRows = input.week
+    .map((d) => {
+      const stops = d.stops.length
+        ? d.stops.map((s) => esc(s)).join("<br>")
+        : `<span style="color:#B5AEA4;">frei / off</span>`;
+      return `<tr>
+        <td style="padding:7px 12px 7px 0;color:#8C867E;font-size:13px;vertical-align:top;white-space:nowrap;">${esc(
+          d.dayDe
+        )} ${esc(d.date)}</td>
+        <td style="padding:7px 0;color:#191817;font-size:14px;">${stops}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const introDe = nudge
+    ? "Kurze Erinnerung: Stimmt deine Tour für diese Woche? Ein Klick genügt."
+    : anyStop
+      ? "Das zeigen wir diese Woche auf FindMyTruck. Stimmt alles? Ein Klick genügt."
+      : "Für diese Woche ist bei dir noch keine Tour eingetragen. Trag sie ein, damit dich Gäste finden.";
+  const introEn = nudge
+    ? "Quick reminder: is your tour for this week right? One click is enough."
+    : anyStop
+      ? "This is what FindMyTruck shows this week. All correct? One click is enough."
+      : "There is no tour for this week yet. Add it so guests can find you.";
+
+  const button = (href: string, label: string, primary: boolean) =>
+    `<a href="${esc(href)}" style="display:inline-block;margin:0 8px 8px 0;background:${
+      primary ? "#FF6A00" : "#FFFFFF"
+    };color:${primary ? "#FFFFFF" : "#191817"};border:1px solid ${
+      primary ? "#FF6A00" : "#E3DDD2"
+    };font-size:14px;font-weight:700;text-decoration:none;padding:11px 18px;border-radius:10px;">${esc(
+      label
+    )}</a>`;
+
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:540px;color:#191817;">
+    <p style="font-size:13px;color:#8C867E;margin:0 0 6px;">FindMyTruck</p>
+    <h2 style="font-size:20px;margin:0 0 10px;">${esc(input.truckName)}</h2>
+    <p style="font-size:14px;color:#4A4642;margin:0 0 4px;">${esc(introDe)}</p>
+    <p style="font-size:13px;color:#8C867E;margin:0 0 16px;">${esc(introEn)}</p>
+    <table style="border-collapse:collapse;width:100%;margin:0 0 18px;">${dayRows}</table>
+    <div>
+      ${
+        anyStop
+          ? button(input.confirmUrl, "Stimmt so / All correct", true) +
+            button(input.dashboardUrl, "Ändern / Edit", false)
+          : button(input.dashboardUrl, "Tour eintragen / Add tour", true)
+      }
+    </div>
+    <p style="font-size:13px;color:#4A4642;margin:14px 0 0;">
+      Dein Profil / your profile: <a href="${esc(input.profileUrl)}" style="color:#FF6A00;">${esc(
+        input.profileUrl.replace(/^https?:\/\//, "")
+      )}</a><br>
+      Gratis QR-Code für deinen Truck im Dashboard. / Free QR code for your truck in the dashboard.
+    </p>
+    <p style="font-size:12px;color:#8C867E;margin:22px 0 0;">
+      Du bekommst diese Mail, weil ${esc(input.truckName)} auf FindMyTruck registriert ist. Max. 2 Mails pro Woche.
+      <a href="${esc(input.unsubscribeUrl)}" style="color:#8C867E;">Abmelden / unsubscribe</a>.
+    </p>
+  </div>`;
+
+  const text = [
+    `FindMyTruck · ${input.truckName}`,
+    "",
+    introDe,
+    introEn,
+    "",
+    ...input.week.map((d) => `${d.dayDe} ${d.date}: ${d.stops.length ? d.stops.join(" | ") : "frei / off"}`),
+    "",
+    anyStop ? `Stimmt so / All correct: ${input.confirmUrl}` : "",
+    `Ändern / Edit: ${input.dashboardUrl}`,
+    `Profil: ${input.profileUrl}`,
+    "",
+    `Abmelden / unsubscribe: ${input.unsubscribeUrl}`,
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+
+  return sendEmail({
+    to: input.to,
+    subject,
+    html,
+    text,
+    replyTo: NOTIFY_TO,
+  });
+}
