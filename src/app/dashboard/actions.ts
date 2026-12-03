@@ -259,6 +259,12 @@ export async function publishTourAction(
     if (insError) return { error: insError.message };
   }
 
+  // Publishing the tour counts as confirming it for the weekly check-in.
+  await supabase
+    .from("trucks")
+    .update({ schedule_confirmed_at: new Date().toISOString(), schedule_stale: false })
+    .eq("id", truckId);
+
   void supabase.rpc("record_owner_content_update", { p_truck_id: truckId });
   revalidateEverywhere();
   return { success: true };

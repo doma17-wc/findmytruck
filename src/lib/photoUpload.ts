@@ -2,12 +2,43 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { resizeImage } from "@/lib/imageResize";
-import { PHOTO_BUCKET } from "@/lib/storage";
+import { PHOTO_BUCKET, storagePathFromPublicUrl } from "@/lib/storage";
+import { removeImages, signImageUpload } from "@/app/storage-actions";
 
 /**
- * Resize + upload one image to the shared `truck-photos` bucket under a truck,
- * returning its public URL. `kind` is just a filename prefix so uploads are easy
- * to tell apart in storage ("gallery", "dish", …).
+ * Upload one already-resized image to `path` in the shared bucket through a
+ * server-signed upload URL, returning its public URL. Throws on failure.
+ */
+export async function uploadImageBlob(
+  path: string,
+  blob: Blob,
+  contentType: string
+): Promise<string> {
+  const signed = await signImageUpload(path);
+  if (!signed.token) throw new Error(signed.error ?? "Upload not allowed.");
+
+  const supabase = createClient();
+  const { error } = await supabase.storage
+    .from(PHOTO_BUCKET)
+    .uploadToSignedUrl(path, signed.token, blob, { cacheControl: "3600", contentType });
+  if (error) throw new Error(error.message);
+  return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/** Best-effort delete of a previously uploaded image by its public URL. */
+export async function removeImageByUrl(url: string | null | undefined): Promise<void> {
+  const path = storagePathFromPublicUrl(url);
+  if (!path) return;
+  try {
+    await removeImages([path]);
+  } catch {
+    /* best effort */
+  }
+}
+
+/**
+ * Resize + upload one image under a truck, returning its public URL. `kind` is
+ * just a filename prefix so uploads are easy to tell apart ("gallery", "dish"…).
  */
 export async function uploadTruckImage(
   truckId: string,
@@ -15,12 +46,7 @@ export async function uploadTruckImage(
   kind: string,
   maxWidth = 2000
 ): Promise<string> {
-  const supabase = createClient();
   const { blob, ext, contentType } = await resizeImage(file, maxWidth);
   const path = `${truckId}/${kind}-${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage
-    .from(PHOTO_BUCKET)
-    .upload(path, blob, { cacheControl: "3600", upsert: false, contentType });
-  if (error) throw new Error(error.message);
-  return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+  return uploadImageBlob(path, blob, contentType);
 }

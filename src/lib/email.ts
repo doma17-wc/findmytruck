@@ -297,3 +297,247 @@ export async function notifyFollowerTruckLive(input: FollowerTruckLiveInput): Pr
 
   await sendEmail({ to: input.to, subject, html, text });
 }
+
+/** ---------- Shared layout for owner / customer facing mails ---------- */
+
+const SITE_URL = () => process.env.NEXT_PUBLIC_SITE_URL ?? "https://findmytruck.ch";
+
+function button(href: string, label: string, primary = true): string {
+  return `<a href="${esc(href)}" style="display:inline-block;margin:0 8px 8px 0;background:${
+    primary ? "#FF6A00" : "#ffffff"
+  };color:${primary ? "#ffffff" : "#191817"};border:1px solid ${
+    primary ? "#FF6A00" : "#E3DDD2"
+  };font-size:14px;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px;">${esc(
+    label
+  )}</a>`;
+}
+
+function layout(inner: string, footer: string): string {
+  return `<div style="background:#FAF8F4;padding:24px 12px;">
+  <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #E3DDD2;border-radius:16px;padding:24px;">
+    <p style="margin:0 0 18px;font-size:15px;font-weight:800;color:#FF6A00;">FindMyTruck</p>
+    ${inner}
+  </div>
+  <p style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:14px auto 0;font-size:12px;line-height:1.5;color:#8C867E;text-align:center;">${footer}</p>
+</div>`;
+}
+
+/** ---------- Feature 5: weekly schedule check-in for truck owners ---------- */
+
+export interface CheckinTruckBlock {
+  truckName: string;
+  token: string;
+  /** e.g. ["Mo 11:00–14:00 · Hardbrücke", …]; empty = no tour saved */
+  lines: string[];
+}
+
+export function weeklyCheckinEmail(input: {
+  trucks: CheckinTruckBlock[];
+  weekLabel: string;
+  unsubscribeUrl: string;
+  reminder: boolean;
+  showCateringTip: boolean;
+}): { subject: string; html: string; text: string } {
+  const site = SITE_URL();
+  const many = input.trucks.length > 1;
+  const subject = input.reminder
+    ? `Kurze Erinnerung: Stimmen eure Zeiten diese Woche?`
+    : many
+    ? `Eure Woche auf FindMyTruck (${input.weekLabel}): kurz bestätigen?`
+    : `${input.trucks[0].truckName}: Stimmt eure Woche (${input.weekLabel})?`;
+
+  const blocks = input.trucks
+    .map((t) => {
+      const base = `${site}/checkin/${t.token}`;
+      const tour =
+        t.lines.length > 0
+          ? `<ul style="margin:8px 0 12px;padding-left:18px;color:#191817;font-size:14px;line-height:1.6;">${t.lines
+              .map((l) => `<li>${esc(l)}</li>`)
+              .join("")}</ul>`
+          : `<p style="margin:8px 0 12px;font-size:14px;color:#8C867E;">Noch keine Tour gespeichert. / No tour saved yet.</p>`;
+      return `<div style="border-top:1px solid #E3DDD2;padding-top:14px;margin-top:14px;">
+        <p style="margin:0;font-size:16px;font-weight:800;color:#191817;">${esc(t.truckName)}</p>
+        ${tour}
+        ${button(`${base}?a=confirm`, "✓ Stimmt so")}
+        ${button(`${base}?a=pause`, "Diese Woche Pause", false)}
+        ${button(`${site}/dashboard`, "Ändern", false)}
+      </div>`;
+    })
+    .join("");
+
+  const intro = input.reminder
+    ? `<p style="margin:0 0 6px;font-size:15px;color:#191817;">Hallo! Kurze Erinnerung: Bitte bestätigt eure Zeiten für diese Woche. Ein Klick genügt, kein Login nötig.</p>
+       <p style="margin:0;font-size:13px;color:#8C867E;">Quick reminder: please confirm this week's times. One click, no login.</p>`
+    : `<p style="margin:0 0 6px;font-size:15px;color:#191817;">Hallo! Damit eure Gäste euch diese Woche finden: Stimmen eure Zeiten? Ein Klick genügt, kein Login nötig.</p>
+       <p style="margin:0;font-size:13px;color:#8C867E;">So customers find you this week: are your times right? One click, no login.</p>`;
+
+  const cateringTip = input.showCateringTip
+    ? `<div style="margin-top:18px;padding:12px 14px;background:#FFF4EC;border-radius:10px;font-size:13px;color:#4A4642;line-height:1.5;">
+        <strong>Neu: Catering-Anfragen.</strong> Firmen und Private fragen auf FindMyTruck nach Foodtrucks für Anlässe. Aktiviert Catering in eurem Dashboard, dann leiten wir passende Anfragen direkt an euch weiter. Kostenlos, ohne Kommission.
+       </div>`
+    : "";
+
+  const html = layout(
+    `${intro}${blocks}${cateringTip}
+     <p style="margin:18px 0 0;font-size:13px;color:#8C867E;">Wenn ihr 3 Wochen nicht bestätigt, zeigen wir bei eurem Profil den Hinweis „Zeiten nicht bestätigt“.</p>`,
+    `Ihr bekommt diese Mail, weil ihr ein Profil auf findmytruck.ch habt. <a href="${esc(
+      input.unsubscribeUrl
+    )}" style="color:#8C867E;">Wöchentliche Mail abbestellen / Unsubscribe</a>`
+  );
+
+  const text = [
+    input.reminder
+      ? "Kurze Erinnerung: Bitte bestätigt eure Zeiten für diese Woche."
+      : "Stimmen eure Zeiten diese Woche? Ein Klick genügt.",
+    "",
+    ...input.trucks.flatMap((t) => [
+      t.truckName,
+      ...(t.lines.length ? t.lines.map((l) => `  ${l}`) : ["  (noch keine Tour gespeichert)"]),
+      `  Stimmt so: ${site}/checkin/${t.token}?a=confirm`,
+      `  Diese Woche Pause: ${site}/checkin/${t.token}?a=pause`,
+      `  Ändern: ${site}/dashboard`,
+      "",
+    ]),
+    `Abbestellen: ${input.unsubscribeUrl}`,
+  ].join("\n");
+
+  return { subject, html, text };
+}
+
+/** ---------- Feature 6: catering requests ---------- */
+
+export interface CateringRequestMail {
+  name: string;
+  email: string;
+  phone?: string | null;
+  company?: string | null;
+  eventDate?: string | null;
+  guests?: number | null;
+  location: string;
+  message?: string | null;
+}
+
+function cateringRows(r: CateringRequestMail): string {
+  return [
+    row("Name", esc(r.name)),
+    row("Firma", r.company ? esc(r.company) : "—"),
+    row("E-Mail", `<a href="mailto:${esc(r.email)}" style="color:#FF6A00;">${esc(r.email)}</a>`),
+    row("Telefon", r.phone ? esc(r.phone) : "—"),
+    row("Datum", r.eventDate ? esc(r.eventDate) : "—"),
+    row("Gäste", r.guests ? esc(String(r.guests)) : "—"),
+    row("Ort", esc(r.location)),
+  ].join("");
+}
+
+function cateringText(r: CateringRequestMail): string {
+  return [
+    `Name: ${r.name}`,
+    `Firma: ${r.company || "—"}`,
+    `E-Mail: ${r.email}`,
+    `Telefon: ${r.phone || "—"}`,
+    `Datum: ${r.eventDate || "—"}`,
+    `Gäste: ${r.guests ?? "—"}`,
+    `Ort: ${r.location}`,
+    "",
+    r.message?.trim() || "",
+  ].join("\n");
+}
+
+/** Lead forwarded to one truck. Reply goes straight to the customer. */
+export async function sendCateringLeadToTruck(
+  to: string,
+  truckName: string,
+  r: CateringRequestMail
+): Promise<{ ok: boolean }> {
+  const html = layout(
+    `<h2 style="font-size:18px;color:#191817;margin:0 0 6px;">Neue Catering-Anfrage für ${esc(truckName)}</h2>
+     <p style="font-size:14px;color:#4A4642;margin:0 0 14px;">Antwortet einfach auf diese Mail, sie geht direkt an ${esc(
+       r.name
+     )}. FindMyTruck verlangt keine Kommission.</p>
+     <table style="border-collapse:collapse;width:100%;">${cateringRows(r)}</table>
+     ${
+       r.message?.trim()
+         ? `<div style="margin-top:14px;padding:12px 14px;background:#FAF8F4;border:1px solid #E3DDD2;border-radius:8px;font-size:14px;color:#191817;white-space:pre-wrap;">${esc(
+             r.message.trim()
+           )}</div>`
+         : ""
+     }`,
+    `Ihr bekommt diese Anfrage, weil ihr auf findmytruck.ch Catering anbietet. Catering ausschalten: Dashboard → Catering.`
+  );
+  return sendEmail({
+    to,
+    subject: `🍽️ Catering-Anfrage: ${r.guests ? `${r.guests} Gäste, ` : ""}${r.location}${
+      r.eventDate ? `, ${r.eventDate}` : ""
+    }`,
+    html,
+    text: `Neue Catering-Anfrage für ${truckName}\nAntwortet einfach auf diese Mail.\n\n${cateringText(r)}`,
+    replyTo: r.email,
+  });
+}
+
+/** Copy for the platform inbox, with where it went. */
+export async function sendCateringRequestToAdmin(
+  r: CateringRequestMail,
+  forwardedTo: string[]
+): Promise<void> {
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;">
+    <h2 style="font-size:18px;color:#191817;margin:0 0 4px;">Catering request</h2>
+    <p style="font-size:13px;color:#8C867E;margin:0 0 16px;">Forwarded to: ${
+      forwardedTo.length ? esc(forwardedTo.join(", ")) : "<strong>nobody, no matching truck. Reply yourself.</strong>"
+    }</p>
+    <table style="border-collapse:collapse;width:100%;">${cateringRows(r)}</table>
+    <div style="margin-top:16px;padding:12px 14px;background:#FAF8F4;border:1px solid #E3DDD2;border-radius:8px;font-size:14px;color:#191817;white-space:pre-wrap;">${esc(
+      r.message?.trim() || "—"
+    )}</div>
+  </div>`;
+  await sendEmail({
+    subject: `🍽️ Catering request: ${r.name}${forwardedTo.length ? "" : " (not forwarded)"}`,
+    html,
+    text: `Forwarded to: ${forwardedTo.join(", ") || "nobody"}\n\n${cateringText(r)}`,
+    replyTo: r.email,
+  });
+}
+
+/** Receipt for the person who asked. */
+export async function sendCateringReceipt(r: CateringRequestMail, truckCount: number): Promise<void> {
+  const html = layout(
+    `<h2 style="font-size:18px;color:#191817;margin:0 0 6px;">Danke, ${esc(r.name)}!</h2>
+     <p style="font-size:14px;color:#4A4642;margin:0 0 14px;line-height:1.5;">${
+       truckCount > 0
+         ? `Wir haben deine Anfrage an ${truckCount === 1 ? "den Foodtruck" : `${truckCount} passende Foodtrucks`} weitergeleitet. Die Antwort kommt direkt von ${
+             truckCount === 1 ? "ihm" : "ihnen"
+           }, meist innerhalb von 1–2 Tagen.`
+         : `Wir suchen passende Foodtrucks für deinen Anlass und melden uns innerhalb von 2 Arbeitstagen.`
+     }</p>
+     <table style="border-collapse:collapse;width:100%;">${cateringRows(r)}</table>`,
+    `Du bekommst diese Bestätigung, weil du auf findmytruck.ch eine Catering-Anfrage gesendet hast.`
+  );
+  await sendEmail({
+    to: r.email,
+    subject: "Deine Catering-Anfrage bei FindMyTruck",
+    html,
+    text: `Danke, ${r.name}! Deine Anfrage ist angekommen.\n\n${cateringText(r)}`,
+  });
+}
+
+/** ---------- Feature 7: weekly platform report for the operator ---------- */
+
+export async function sendWeeklyReport(lines: [string, string][], notes: string[]): Promise<void> {
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;">
+    <h2 style="font-size:18px;color:#191817;margin:0 0 4px;">FindMyTruck · weekly report</h2>
+    <p style="font-size:13px;color:#8C867E;margin:0 0 16px;">Last 7 days</p>
+    <table style="border-collapse:collapse;width:100%;">${lines.map(([k, v]) => row(k, esc(v))).join("")}</table>
+    ${
+      notes.length
+        ? `<ul style="margin:16px 0 0;padding-left:18px;font-size:14px;color:#191817;line-height:1.6;">${notes
+            .map((n) => `<li>${esc(n)}</li>`)
+            .join("")}</ul>`
+        : ""
+    }
+  </div>`;
+  await sendEmail({
+    subject: "📊 FindMyTruck weekly report",
+    html,
+    text: [...lines.map(([k, v]) => `${k}: ${v}`), "", ...notes].join("\n"),
+  });
+}

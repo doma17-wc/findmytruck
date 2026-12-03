@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { ConciergeBell } from "lucide-react";
-import { getCateringTrucks } from "@/lib/data";
+import { getCateringTrucks, getTruckBySlug } from "@/lib/data";
 import { OG_LOCALE_DEFAULTS } from "@/lib/seo";
 import CateringGrid from "@/components/catering/CateringGrid";
+import CateringRequestForm from "@/components/catering/CateringRequestForm";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +24,11 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function CateringPage() {
-  const trucks = await getCateringTrucks();
+export default async function CateringPage({ searchParams }: { searchParams: { truck?: string } }) {
+  const [trucks, chosen] = await Promise.all([
+    getCateringTrucks(),
+    searchParams.truck ? getTruckBySlug(searchParams.truck) : Promise.resolve(null),
+  ]);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -52,10 +56,26 @@ export default async function CateringPage() {
             Catering
           </h1>
           <p className="text-[15px] text-neutral-600">
-            Foodtrucks für private &amp; geschäftliche Anlässe — direkter Kontakt, kein Mittelsmann
+            Foodtrucks für private &amp; geschäftliche Anlässe, direkter Kontakt, ohne Kommission
           </p>
         </div>
       </div>
+
+      <section id="anfrage" className="mt-8 scroll-mt-24 rounded-2xl border border-neutral-100 bg-white p-5 shadow-card sm:p-6">
+        <h2 className="text-lg font-extrabold text-neutral-900">
+          {chosen ? `Catering-Anfrage an ${chosen.name}` : "Foodtruck für deinen Anlass anfragen"}
+        </h2>
+        <p className="mt-1 text-sm text-neutral-600">
+          {chosen
+            ? "Deine Anfrage geht direkt an den Truck. Die Antwort kommt per E-Mail."
+            : "Ein Formular, mehrere Foodtrucks: Wir leiten deine Anfrage an passende Trucks weiter. Die Antworten kommen direkt per E-Mail."}
+        </p>
+        <div className="mt-4">
+          <CateringRequestForm truckSlug={chosen?.slug ?? null} truckName={chosen?.name ?? null} />
+        </div>
+      </section>
+
+      <h2 className="mt-10 text-lg font-extrabold text-neutral-900">Foodtrucks mit Catering</h2>
 
       {trucks.length === 0 ? (
         <div className="mt-12 rounded-2xl border border-dashed border-neutral-200 py-16 text-center">

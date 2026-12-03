@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { supabase } from "@/lib/supabase";
 import { getServiceSupabase } from "@/lib/supabase/admin";
 import type { Truck, TruckSchedule, TruckPhoto } from "@/lib/types";
 import { getEventsForTruck } from "@/lib/events";
@@ -39,17 +38,17 @@ export default async function EditTruckPage({ params }: { params: { id: string }
   const [{ data: truck }, { data: schedules }, { data: photos }, { data: redirect }, events] =
     await Promise.all([
       service.from("trucks").select("*").eq("id", params.id).maybeSingle(),
-      supabase
+      service
         .from("truck_schedules")
         .select("*")
         .eq("truck_id", params.id)
         .order("day_of_week", { ascending: true }),
-      supabase
+      service
         .from("truck_photos")
         .select("*")
         .eq("truck_id", params.id)
         .order("sort_order", { ascending: true }),
-      supabase.from("qr_redirects").select("*").eq("truck_id", params.id).maybeSingle(),
+      service.from("qr_redirects").select("*").eq("truck_id", params.id).maybeSingle(),
       getEventsForTruck(params.id),
     ]);
 

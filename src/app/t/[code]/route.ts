@@ -7,32 +7,27 @@ export async function GET(
   req: Request,
   { params }: { params: { code: string } }
 ) {
-  const { code } = params;
+  // qr_hit() counts the scan and returns the destination in one call
+  // (security definer), so the public key needs no access to qr_redirects.
+  const { data: destinationUrl, error } = await supabase.rpc("qr_hit", {
+    p_code: params.code,
+  });
 
-  const { data: redirect, error } = await supabase
-    .from("qr_redirects")
-    .select("short_code, destination_url, scan_count")
-    .eq("short_code", code)
-    .maybeSingle();
-
-  if (error || !redirect) {
+  if (error || typeof destinationUrl !== "string" || !destinationUrl) {
     return NextResponse.redirect(new URL("/", req.url), 302);
   }
 
-  // Fire-and-forget increment; don't block the redirect on it.
-  supabase
-    .from("qr_redirects")
-    .update({ scan_count: redirect.scan_count + 1 })
-    .eq("short_code", code)
-    .then(() => {});
-
-  let destination = redirect.destination_url;
+  let destination = destinationUrl;
   try {
     const dest = new URL(destination);
+    // Only ever redirect to our own site.
+    if (dest.hostname !== "findmytruck.ch" && dest.hostname !== "www.findmytruck.ch") {
+      return NextResponse.redirect(new URL("/", req.url), 302);
+    }
     dest.searchParams.set("src", "qr");
     destination = dest.toString();
   } catch {
-    // Malformed destination_url -- fall back to the raw value untouched.
+    return NextResponse.redirect(new URL("/", req.url), 302);
   }
 
   return NextResponse.redirect(destination, 302);

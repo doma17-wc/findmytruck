@@ -2,9 +2,8 @@
 
 import { useId, useRef, useState } from "react";
 import { ImagePlus, Loader2, X } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { resizeImage } from "@/lib/imageResize";
-import { PHOTO_BUCKET, storagePathFromPublicUrl } from "@/lib/storage";
+import { removeImageByUrl, uploadImageBlob } from "@/lib/photoUpload";
 
 interface ImageDropzoneProps {
   /** Hidden input name — the resulting public URL is submitted with the form. */
@@ -33,13 +32,7 @@ export default function ImageDropzone({
   const inputId = useId();
 
   const deleteFromStorage = async (target: string | null) => {
-    const path = storagePathFromPublicUrl(target);
-    if (!path) return;
-    try {
-      await createClient().storage.from(PHOTO_BUCKET).remove([path]);
-    } catch {
-      /* best effort */
-    }
+    await removeImageByUrl(target);
   };
 
   const handleFile = async (file: File) => {
@@ -51,18 +44,16 @@ export default function ImageDropzone({
     setUploading(true);
     const previous = url;
     try {
-      const supabase = createClient();
       const { blob, ext, contentType } = await resizeImage(file, 1600);
       const path = `${truckId}/${name}-${crypto.randomUUID()}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from(PHOTO_BUCKET)
-        .upload(path, blob, { cacheControl: "3600", upsert: false, contentType });
-      if (uploadError) {
-        setError(`Upload failed: ${uploadError.message}`);
+      let publicUrl: string;
+      try {
+        publicUrl = await uploadImageBlob(path, blob, contentType);
+      } catch (e) {
+        setError(`Upload failed: ${e instanceof Error ? e.message : "unknown error"}`);
         return;
       }
-      const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
-      setUrl(data.publicUrl);
+      setUrl(publicUrl);
       void deleteFromStorage(previous);
     } finally {
       setUploading(false);

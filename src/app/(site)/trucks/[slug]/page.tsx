@@ -9,6 +9,7 @@ import { getBooleanSetting } from "@/lib/settings";
 import { DAY_LABELS } from "@/lib/types";
 import { normalizeMenuItems } from "@/lib/menu";
 import { isUnclaimed } from "@/lib/unclaimed";
+import { isOffThisWeek, shortDateLabel, withWeekOff } from "@/lib/weekOff";
 import { computeTruckStatus, getMondayFirstDay, readBoost } from "@/lib/geo";
 import { getCurrentUserProfile, createClient } from "@/lib/supabase/server";
 import { OG_LOCALE_DEFAULTS } from "@/lib/seo";
@@ -102,7 +103,8 @@ export default async function TruckProfilePage({ params }: PageProps) {
   const unclaimed = isUnclaimed(truck);
 
   const today = getMondayFirstDay();
-  const status = computeTruckStatus(schedule, new Date(), readBoost(truck));
+  const offThisWeek = isOffThisWeek(truck);
+  const status = computeTruckStatus(withWeekOff(truck, schedule), new Date(), readBoost(truck));
   const boosted = status.tier === "boosted";
   const openNow = status.tier !== "closed";
 
@@ -124,10 +126,13 @@ export default async function TruckProfilePage({ params }: PageProps) {
     locationName:
       status.schedule?.location_name ??
       (unclaimed ? truck.source_region ?? "Location to be confirmed" : null),
-    locationNote:
-      status.isRegionFallback || (!status.schedule && unclaimed)
-        ? "exact spot to be confirmed"
-        : null,
+    locationNote: offThisWeek
+      ? `off this week · back ${shortDateLabel(String(truck.paused_until))}`
+      : status.isRegionFallback || (!status.schedule && unclaimed)
+      ? "exact spot to be confirmed"
+      : !unclaimed && truck.schedule_stale
+      ? "times not confirmed recently, check before you go"
+      : null,
   };
 
   const galleryImages =

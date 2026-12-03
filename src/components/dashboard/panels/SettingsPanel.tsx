@@ -13,9 +13,8 @@ import {
   PAYMENT_METHOD_OPTIONS,
   FEATURE_OPTIONS,
 } from "@/lib/truckOptions";
-import { createClient } from "@/lib/supabase/client";
 import { resizeImage } from "@/lib/imageResize";
-import { PHOTO_BUCKET, storagePathFromPublicUrl } from "@/lib/storage";
+import { removeImageByUrl, uploadImageBlob } from "@/lib/photoUpload";
 import {
   saveSettingsAction,
   addOwnPhotoAction,
@@ -31,21 +30,13 @@ import PhotoGalleryManager from "@/components/shared/PhotoGalleryManager";
 import OwnerAccountPanel from "./OwnerAccountPanel";
 
 async function uploadGalleryPhoto(truckId: string, file: File): Promise<string> {
-  const supabase = createClient();
   const { blob, ext, contentType } = await resizeImage(file, 2000);
   const path = `${truckId}/gallery-${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage
-    .from(PHOTO_BUCKET)
-    .upload(path, blob, { cacheControl: "3600", upsert: false, contentType });
-  if (error) throw new Error(error.message);
-  const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
-  return data.publicUrl;
+  return uploadImageBlob(path, blob, contentType);
 }
 
 async function removeGalleryPhotoFromStorage(url: string) {
-  const path = storagePathFromPublicUrl(url);
-  if (!path) return;
-  await createClient().storage.from(PHOTO_BUCKET).remove([path]);
+  await removeImageByUrl(url);
 }
 
 function toggle(list: string[], value: string) {

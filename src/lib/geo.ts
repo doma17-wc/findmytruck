@@ -242,7 +242,7 @@ export function occurrenceOfWeekdayInMonth(date: Date): number {
  *  `date`. Dated rows (`specific_date` set) are handled by the caller and
  *  always occur on their one date -- this only covers the recurring-frequency
  *  cases layered on top of the plain weekly match. */
-function occursOn(schedule: TruckSchedule, date: Date): boolean {
+export function occursOn(schedule: TruckSchedule, date: Date): boolean {
   const frequency = schedule.frequency ?? "weekly";
   if (frequency === "alternate") {
     const parity = getISOWeek(date) % 2 === 0 ? "even" : "odd";

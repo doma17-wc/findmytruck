@@ -47,6 +47,11 @@ export interface PublicTruck {
   /** Admin "pause" (migration 0008). A paused truck keeps all its data but is
    *  hidden from every public surface. May be absent on rows read before 0008. */
   paused?: boolean | null;
+  /** Weekly check-in: "not out this week" until this date (YYYY-MM-DD, exclusive). */
+  paused_until?: string | null;
+  /** Weekly check-in: three weeks without a confirmation. */
+  schedule_stale?: boolean | null;
+  schedule_confirmed_at?: string | null;
   /** Catering system (migration 0016) -- separate from events and the weekly
    *  tour. May be absent on rows read before that migration -- always fall
    *  back to "not available" (see src/lib/catering.ts's normalize helpers). */

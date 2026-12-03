@@ -1,8 +1,8 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Mail, MapPin, Phone, Users } from "lucide-react";
 import type { PublicTruck } from "@/lib/types";
 import {
-  cateringMailto,
   cateringTel,
   formatGuestRange,
   isCateringAvailable,
@@ -21,7 +21,7 @@ export default function CateringSection({ truck }: { truck: PublicTruck }) {
   const email = truck.catering_contact_email?.trim() || null;
   const phone = truck.catering_contact_phone?.trim() || null;
 
-  if (!description && offerings.length === 0 && !email && !phone) return null;
+  if (!description && offerings.length === 0 && !email && !phone && !truck.is_claimed) return null;
 
   return (
     <section id="catering" className="scroll-mt-24">
@@ -84,16 +84,15 @@ export default function CateringSection({ truck }: { truck: PublicTruck }) {
           </div>
         )}
 
-        {(email || phone) && (
-          <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-            {email && (
-              <a
-                href={cateringMailto(email, truck.name)}
+        <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+            {(email || truck.is_claimed) && (
+              <Link
+                href={`/catering?truck=${encodeURIComponent(truck.slug)}#anfrage`}
                 className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-brand/30 transition hover:brightness-105 active:scale-[0.99] sm:flex-none"
               >
                 <Mail className="h-4 w-4" />
                 Request catering
-              </a>
+              </Link>
             )}
             {phone && (
               <a
@@ -104,8 +103,7 @@ export default function CateringSection({ truck }: { truck: PublicTruck }) {
                 Call
               </a>
             )}
-          </div>
-        )}
+        </div>
       </div>
     </section>
   );

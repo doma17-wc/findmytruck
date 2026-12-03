@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { getServiceSupabase } from "./supabase/admin";
 
 /**
  * Platform settings the /admin panel toggles at runtime, stored one row per key
@@ -8,7 +9,7 @@ import { supabase } from "./supabase";
  * or the row is missing, the caller's default is returned so nothing breaks.
  */
 
-export type AppSettingKey = "reviews_require_login";
+export type AppSettingKey = "reviews_require_login" | "weekly_checkin_paused";
 
 export async function getAppSetting<T>(key: AppSettingKey, fallback: T): Promise<T> {
   const { data, error } = await supabase
@@ -33,7 +34,9 @@ export async function setAppSetting(
   key: AppSettingKey,
   value: unknown
 ): Promise<{ error?: string }> {
-  const { error } = await supabase
+  const service = getServiceSupabase();
+  if (!service) return { error: "SUPABASE_SERVICE_ROLE_KEY is not set" };
+  const { error } = await service
     .from("app_settings")
     .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: "key" });
   return error ? { error: error.message } : {};

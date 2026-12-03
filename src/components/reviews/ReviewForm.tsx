@@ -3,9 +3,8 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ImagePlus, Loader2, X } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { resizeImage } from "@/lib/imageResize";
-import { PHOTO_BUCKET, storagePathFromPublicUrl } from "@/lib/storage";
+import { removeImageByUrl, uploadImageBlob } from "@/lib/photoUpload";
 import { submitReviewAction } from "@/app/(site)/review-actions";
 import { StarInput } from "./Stars";
 
@@ -56,8 +55,7 @@ export default function ReviewForm({
   }
 
   const removePhoto = () => {
-    const path = storagePathFromPublicUrl(photoUrl);
-    if (path) void createClient().storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
+    void removeImageByUrl(photoUrl);
     setPhotoUrl(null);
   };
 
@@ -69,18 +67,13 @@ export default function ReviewForm({
     setError(null);
     setUploading(true);
     try {
-      const supabase = createClient();
       const { blob, ext, contentType } = await resizeImage(file, 1400);
       const path = `reviews/${truckId}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from(PHOTO_BUCKET)
-        .upload(path, blob, { cacheControl: "3600", upsert: false, contentType });
-      if (upErr) {
-        setError(`Photo upload failed: ${upErr.message}`);
-        return;
+      try {
+        setPhotoUrl(await uploadImageBlob(path, blob, contentType));
+      } catch (e) {
+        setError(`Photo upload failed: ${e instanceof Error ? e.message : "unknown error"}`);
       }
-      const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
-      setPhotoUrl(data.publicUrl);
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";

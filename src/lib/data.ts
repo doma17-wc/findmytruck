@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 import type { PublicTruck, TruckSchedule, TruckPhoto } from "./types";
+import { withWeekOff } from "./weekOff";
 
 export async function getTruckBySlug(slug: string): Promise<PublicTruck | null> {
   const { data, error } = await supabase
@@ -89,8 +90,11 @@ export async function getAllTrucksWithSchedules(): Promise<TruckWithSchedules[]>
   // `catering_*` lands in migration 0016 -- try it first, then fall back to
   // the pre-catering chain unchanged.
   let res = await run(
-    `${baseCols}, ${unclaimedCols}, ${boostCols}, paused, ${cateringCols}, ${schedulesSelect}`
+    `${baseCols}, ${unclaimedCols}, ${boostCols}, paused, paused_until, schedule_stale, ${cateringCols}, ${schedulesSelect}`
   );
+  if (res.error) {
+    res = await run(`${baseCols}, ${unclaimedCols}, ${boostCols}, paused, ${cateringCols}, ${schedulesSelect}`);
+  }
   // `paused` lands in migration 0008 -- try it next, then fall back.
   if (res.error) res = await run(`${baseCols}, ${unclaimedCols}, ${boostCols}, paused, ${schedulesSelect}`);
   if (res.error) res = await run(`${baseCols}, ${unclaimedCols}, ${boostCols}, ${schedulesSelect}`);
@@ -112,7 +116,10 @@ export async function getAllTrucksWithSchedules(): Promise<TruckWithSchedules[]>
     .filter((row) => !row.paused)
     .map((row) => {
       const { truck_schedules, ...truck } = row;
-      return { truck: truck as PublicTruck, schedules: truck_schedules ?? [] };
+      return {
+        truck: truck as PublicTruck,
+        schedules: withWeekOff(truck as PublicTruck, truck_schedules ?? []),
+      };
     });
 }
 

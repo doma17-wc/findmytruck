@@ -1,8 +1,7 @@
 "use client";
 
-import { supabase } from "@/lib/supabase";
 import { resizeImage } from "@/lib/imageResize";
-import { PHOTO_BUCKET, storagePathFromPublicUrl } from "@/lib/storage";
+import { removeImageByUrl, uploadImageBlob } from "@/lib/photoUpload";
 import type { TruckPhoto } from "@/lib/types";
 import {
   addPhotoAction,
@@ -15,18 +14,11 @@ import PhotoGalleryManager from "@/components/shared/PhotoGalleryManager";
 async function uploadToStorage(truckId: string, file: File): Promise<string> {
   const { blob, ext, contentType } = await resizeImage(file, 2000);
   const path = `${truckId}/gallery-${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage
-    .from(PHOTO_BUCKET)
-    .upload(path, blob, { cacheControl: "3600", upsert: false, contentType });
-  if (error) throw new Error(error.message);
-  const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
-  return data.publicUrl;
+  return uploadImageBlob(path, blob, contentType);
 }
 
 async function removeFromStorage(url: string) {
-  const path = storagePathFromPublicUrl(url);
-  if (!path) return;
-  await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+  await removeImageByUrl(url);
 }
 
 export default function AdminPhotoGallery({

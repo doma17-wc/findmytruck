@@ -3,8 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { supabase } from "@/lib/supabase";
-import { getServiceSupabase } from "@/lib/supabase/admin";
+import { getServiceSupabase, requireServiceSupabase } from "@/lib/supabase/admin";
 import { normalizeMenuItems } from "@/lib/menu";
 import { setAppSetting } from "@/lib/settings";
 import { ADMIN_COOKIE, hashAdminPassword, isValidAdminToken } from "@/lib/adminAuth";
@@ -402,11 +401,16 @@ export async function saveScheduleAction(
     frequency_weeks: frequency === "monthly_weeks" ? frequencyWeeks : null,
   };
 
+  const db = requireServiceSupabase();
   if (scheduleId) {
-    await supabase.from("truck_schedules").update(payload).eq("id", scheduleId);
+    await db.from("truck_schedules").update(payload).eq("id", scheduleId);
   } else {
-    await supabase.from("truck_schedules").insert(payload);
+    await db.from("truck_schedules").insert(payload);
   }
+  await db
+    .from("trucks")
+    .update({ schedule_confirmed_at: new Date().toISOString(), schedule_stale: false })
+    .eq("id", truckId);
 
   revalidatePath(`/admin/trucks/${truckId}`);
   revalidatePublic();
@@ -414,7 +418,7 @@ export async function saveScheduleAction(
 
 export async function deleteScheduleAction(truckId: string, scheduleId: string) {
   await requireAdmin();
-  await supabase.from("truck_schedules").delete().eq("id", scheduleId);
+  await requireServiceSupabase().from("truck_schedules").delete().eq("id", scheduleId);
   revalidatePath(`/admin/trucks/${truckId}`);
   revalidatePublic();
 }
@@ -565,7 +569,7 @@ export async function deleteEventAction(
 // DetailSheet hero, JSON-LD, OG image) needs no changes. See PhotoGalleryManager.
 
 async function syncCoverPhoto(truckId: string) {
-  const { data: first } = await supabase
+  const { data: first } = await requireServiceSupabase()
     .from("truck_photos")
     .select("url")
     .eq("truck_id", truckId)
@@ -582,12 +586,12 @@ async function syncCoverPhoto(truckId: string) {
 
 export async function addPhotoAction(truckId: string, url: string, caption: string) {
   await requireAdmin();
-  const { count } = await supabase
+  const { count } = await requireServiceSupabase()
     .from("truck_photos")
     .select("id", { count: "exact", head: true })
     .eq("truck_id", truckId);
 
-  await supabase.from("truck_photos").insert({
+  await requireServiceSupabase().from("truck_photos").insert({
     truck_id: truckId,
     url,
     caption: caption || null,
@@ -601,7 +605,7 @@ export async function addPhotoAction(truckId: string, url: string, caption: stri
 
 export async function deletePhotoAction(truckId: string, photoId: string) {
   await requireAdmin();
-  await supabase.from("truck_photos").delete().eq("id", photoId);
+  await requireServiceSupabase().from("truck_photos").delete().eq("id", photoId);
   await syncCoverPhoto(truckId);
   revalidatePath(`/admin/trucks/${truckId}`);
   revalidatePublic();
@@ -611,7 +615,7 @@ export async function reorderPhotoAction(truckId: string, orderedIds: string[]) 
   await requireAdmin();
   await Promise.all(
     orderedIds.map((id, index) =>
-      supabase.from("truck_photos").update({ sort_order: index }).eq("id", id).eq("truck_id", truckId)
+      requireServiceSupabase().from("truck_photos").update({ sort_order: index }).eq("id", id).eq("truck_id", truckId)
     )
   );
   await syncCoverPhoto(truckId);
@@ -622,7 +626,7 @@ export async function reorderPhotoAction(truckId: string, orderedIds: string[]) 
 /** Move one photo to the front (sort_order 0) — used by "Set as cover". */
 export async function setCoverPhotoAction(truckId: string, photoId: string) {
   await requireAdmin();
-  const { data: rows } = await supabase
+  const { data: rows } = await requireServiceSupabase()
     .from("truck_photos")
     .select("id")
     .eq("truck_id", truckId)
@@ -637,7 +641,7 @@ export async function setCoverPhotoAction(truckId: string, photoId: string) {
 
   await Promise.all(
     ordered.map((id, index) =>
-      supabase.from("truck_photos").update({ sort_order: index }).eq("id", id).eq("truck_id", truckId)
+      requireServiceSupabase().from("truck_photos").update({ sort_order: index }).eq("id", id).eq("truck_id", truckId)
     )
   );
 
@@ -657,7 +661,7 @@ export async function generateQrCodeAction(truckId: string, slug: string) {
   const shortCode = randomShortCode();
   const destinationUrl = `https://findmytruck.ch/trucks/${slug}`;
 
-  await supabase.from("qr_redirects").insert({
+  await requireServiceSupabase().from("qr_redirects").insert({
     short_code: shortCode,
     truck_id: truckId,
     destination_url: destinationUrl,

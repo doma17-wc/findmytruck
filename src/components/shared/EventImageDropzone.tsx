@@ -2,9 +2,8 @@
 
 import { useId, useRef, useState } from "react";
 import { ImagePlus, Loader2, X } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { resizeImage } from "@/lib/imageResize";
-import { PHOTO_BUCKET, storagePathFromPublicUrl } from "@/lib/storage";
+import { removeImageByUrl, uploadImageBlob } from "@/lib/photoUpload";
 
 interface Props {
   value: string | null;
@@ -25,13 +24,7 @@ export default function EventImageDropzone({ value, onChange, className = "" }: 
   const inputId = useId();
 
   const deleteFromStorage = async (target: string | null) => {
-    const path = storagePathFromPublicUrl(target);
-    if (!path) return;
-    try {
-      await createClient().storage.from(PHOTO_BUCKET).remove([path]);
-    } catch {
-      /* best effort */
-    }
+    await removeImageByUrl(target);
   };
 
   const handleFile = async (file: File) => {
@@ -43,18 +36,16 @@ export default function EventImageDropzone({ value, onChange, className = "" }: 
     setUploading(true);
     const previous = value;
     try {
-      const supabase = createClient();
       const { blob, ext, contentType } = await resizeImage(file, 1600);
       const path = `events/${crypto.randomUUID()}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from(PHOTO_BUCKET)
-        .upload(path, blob, { cacheControl: "3600", upsert: false, contentType });
-      if (uploadError) {
-        setError(`Upload failed: ${uploadError.message}`);
+      let publicUrl: string;
+      try {
+        publicUrl = await uploadImageBlob(path, blob, contentType);
+      } catch (e) {
+        setError(`Upload failed: ${e instanceof Error ? e.message : "unknown error"}`);
         return;
       }
-      const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
-      onChange(data.publicUrl);
+      onChange(publicUrl);
       void deleteFromStorage(previous);
     } finally {
       setUploading(false);

@@ -2,19 +2,13 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * Service-role Supabase client for the password-gated /admin panel ONLY.
+ * Service-role Supabase client. Server-only: the password-gated /admin panel,
+ * cron jobs, signed storage uploads and other server actions that must bypass
+ * RLS after doing their own authorisation check.
  *
- * Most admin writes (trucks / schedules / photos / QR / claim status / pause)
- * work fine with the anon key thanks to the `anon write ...` RLS policies. But a
- * few operations touch data the anon key can never reach:
- *
- *   - listing every registered user (auth.users)
- *   - deleting a user account
- *   - linking / unlinking a truck-owner account by email
- *
- * Those require SUPABASE_SERVICE_ROLE_KEY. If it isn't set, this returns null
- * and the relevant admin UI shows a clear "add the key" notice instead of
- * silently doing nothing.
+ * The public anon key has NO write access to trucks, schedules, photos, QR codes
+ * or settings any more, so every admin write goes through this client.
+ * Returns null if SUPABASE_SERVICE_ROLE_KEY is not set.
  */
 export function getServiceSupabase(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,3 +21,10 @@ export function getServiceSupabase(): SupabaseClient | null {
 }
 
 export const hasServiceRole = () => Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+
+/** Like getServiceSupabase() but throws when the key is missing. */
+export function requireServiceSupabase(): SupabaseClient {
+  const client = getServiceSupabase();
+  if (!client) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set");
+  return client;
+}

@@ -1,4 +1,3 @@
-import { supabase } from "@/lib/supabase";
 import { getServiceSupabase } from "@/lib/supabase/admin";
 import { readBoost, isBoostActive } from "@/lib/geo";
 import type { Truck, QrRedirect } from "@/lib/types";
@@ -57,18 +56,18 @@ export default async function AdminDashboardPage() {
     events,
   ] = await Promise.all([
     service.from("trucks").select("*").order("created_at", { ascending: false }),
-    supabase.from("qr_redirects").select("truck_id, scan_count"),
-    supabase.from("reviews").select("id, truck_id, created_at"),
-    supabase
+    service.from("qr_redirects").select("truck_id, scan_count"),
+    service.from("reviews").select("id, truck_id, created_at"),
+    service
       .from("truck_impressions")
       .select("truck_id, date, count")
       .gte("date", dateStr(ninetyDaysAgo)),
-    supabase
+    service
       .from("truck_page_views")
       .select("truck_id, viewed_at")
       .gte("viewed_at", ninetyDaysAgo.toISOString()),
-    supabase.from("site_visits").select("date, visit_count").gte("date", dateStr(ninetyDaysAgo)),
-    supabase
+    service.from("site_visits").select("date, visit_count").gte("date", dateStr(ninetyDaysAgo)),
+    service
       .from("cuisine_search_events")
       .select("cuisine, date, count")
       .gte("date", dateStr(ninetyDaysAgo)),
