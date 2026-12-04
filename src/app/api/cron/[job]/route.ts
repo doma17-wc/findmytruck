@@ -35,14 +35,18 @@ export async function GET(req: Request, { params }: { params: { job: string } })
         const stale = await refreshStaleFlags();
         const sent = paused ? { owners: 0, trucks: 0, failed: 0 } : await sendWeeklyCheckins();
         await sendOperatorReport(new Date(), sent, stale);
+        console.log("[cron:weekly]", JSON.stringify({ paused, stale, sent }));
         return NextResponse.json({ ok: true, paused, stale, sent });
       }
       case "reminder": {
         const sent = paused ? { owners: 0, trucks: 0 } : await sendCheckinReminders();
+        console.log("[cron:reminder]", JSON.stringify({ paused, sent }));
         return NextResponse.json({ ok: true, paused, sent });
       }
       case "daily": {
-        return NextResponse.json({ ok: true, ...(await runDailyMaintenance()) });
+        const result = await runDailyMaintenance();
+        console.log("[cron:daily]", JSON.stringify(result));
+        return NextResponse.json({ ok: true, ...result });
       }
       default:
         return NextResponse.json({ error: "unknown job" }, { status: 404 });
